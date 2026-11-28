@@ -2,6 +2,8 @@
 
 <a id="adr-0006"></a>
 
+The format 1 rule under Evidence and history is superseded by [0017-checkpoints-are-saved-as-records.md](0017-checkpoints-are-saved-as-records.md): checkpoints of formats 1 and 2 are refused, not read with `from_key(id)`.
+
 ## Decision
 
 - Every action and event has one Sinal Correlation. Local default is unique(); first durable drive saves explicit correlation or from_key(id), retained across handles.

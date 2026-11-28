@@ -645,8 +645,8 @@ pub fn reconnect(
 /// handle's, or, without one, `correlation.from_key` of the execution id.
 /// Every later drive, on any handle, reads the saved value back, so the
 /// events and steps of one execution report one correlation. A value set
-/// after the first drive is ignored. An execution saved before the
-/// correlation was recorded reads as `correlation.from_key(id)`.
+/// after the first drive is ignored. A checkpoint saved in an earlier
+/// format (1 or 2) is refused, not read with a derived correlation.
 pub fn with_correlation(
   run: Run(i, o, e, u),
   correlation: Correlation,

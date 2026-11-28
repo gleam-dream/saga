@@ -5,6 +5,7 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{type Option, Some}
+import gleam/result
 import gleam/string
 import gleam/time/duration
 import gleeunit/should
@@ -516,6 +517,44 @@ pub fn the_first_drive_saves_the_default_test() {
   shape(run_record) |> should.equal(#(3, Some("saved-3")))
   memory.stop(store)
 }
+
+/// A checkpoint saved before format 3 is refused, not read with a derived
+/// correlation: format 1 (no correlation field) and format 2 both load as
+/// `Malformed` when a handle opens it, and the step never runs again.
+pub fn a_checkpoint_of_an_earlier_format_is_refused_test() {
+  list.each([1, 2], fn(format) {
+    let seen = process.new_subject()
+    let assert Ok(store) = memory.start()
+    let backend = memory.storage(store)
+    let id = "format-" <> string.inspect(format)
+    interrupted_first_drive(backend, id, seen, fn(run) { run })
+    let assert Ok(#(owner, stored)) = storage.do_claim(backend, id)
+    let assert Ok(run_record) = dict.get(storage.records(stored), "run")
+    let assert Ok(_) =
+      storage.do_commit(
+        backend,
+        owner,
+        storage.Commit(
+          expected_revision: storage.revision(stored),
+          observed_cancelled: storage.cancelled(stored),
+          phase: storage.Pending,
+          records: dict.from_list([#("run", as_format(format, run_record))]),
+        ),
+      )
+    let assert Ok(Nil) = storage.do_release(backend, owner)
+    durable.reconnect(gated(seen, True), backend, id: id)
+    |> result.map(fn(_) { Nil })
+    |> should.equal(Error(durable.InvalidCheckpoint(durable.Malformed)))
+    durable.start_or_reconnect(gated(seen, True), backend, id: id, input: "x")
+    |> result.map(fn(_) { Nil })
+    |> should.equal(Error(durable.InvalidCheckpoint(durable.Malformed)))
+    receive(seen) |> should.equal(Error(Nil))
+    memory.stop(store)
+  })
+}
+
+@external(erlang, "saga_checkpoint_fixture", "as_format")
+fn as_format(format: Int, run_record: BitArray) -> BitArray
 
 @external(erlang, "saga_checkpoint_fixture", "shape")
 fn shape(run_record: BitArray) -> #(Int, Option(String))
