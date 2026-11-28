@@ -73,7 +73,7 @@
     [Codec encoding checks that produced text decodes; it does not prove semantic equality or determinism. The codec author owns those laws and any external resources captured by callbacks.],
     [Undo reconstruction must be pure and may run during validation and restoration. A Continue that carries undo cannot commit if declared reconstruction returns NoUndo.],
     [Codec attachment, undo/resolver configuration, and error mapping preserve recovery capabilities across modifier order. A Failed resolver added after error mapping needs a compensation decider in the mapped vocabulary or fails DeciderMissingAfterMapping.],
-    [Checkpoint format 3 is the only format read. Checkpoints saved in formats 1 and 2 (one record per execution) are refused, with no upgrade path, so unfinished executions must be drained to a terminal outcome before an upgrade. Earlier binaries cannot read format 3.],
+    [Checkpoint format 3 is the only format read. Checkpoints saved in formats 1 and 2 (one record per execution) are refused and never converted. The decision is #adr(17).],
   )
 ])
 

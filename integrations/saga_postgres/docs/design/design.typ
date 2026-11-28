@@ -326,7 +326,7 @@
       [Migration version two moves checkpoints into `saga_records` (one row per execution and key, deleted with its execution) and drops the execution table's checkpoint column, discarding checkpoints of the earlier single-record format; unfinished executions must be drained first. It replaces the partial index with an index on phase then id in byte order, and records version two last. #adr(6) records the record rows.],
       [The index serves paged discovery within one phase. Lease time is checked dynamically rather than indexed as a fixed expiry bucket; a large population of live rows in one phase can still require filtering.],
       [The watermark is maximum version, not a list of gaps or migration checksums. A newer recorded version causes this package to apply nothing older and does not establish that an older adapter understands every newer schema.],
-      [Append numbered migrations; preserve released migration statements. Internal statement lists and checked-in SQL up sections must agree statement for statement; #adr(2) records that dual entry point.],
+      [Append numbered migrations; never change the statements of an existing migration. Internal statement lists and checked-in SQL up sections must agree statement for statement; #adr(2) records that dual entry point.],
     )
   ]
   #subsection(title: "Application migration tooling")[
