@@ -353,7 +353,7 @@
   )
   #subsection(title: "Reactor oracle")[
     #points(
-      [Reactor 1.0.6 is the pinned behavioral oracle for scheduling and rollback. The pin is a hex-locked dependency in the oracle project plus the upstream commit recorded in #adr(10). Saga's native contracts, not Reactor's API, define the product.],
+      [Reactor 1.0.6 is the pinned behavioral oracle for scheduling and rollback. The pin is a locked dependency in the oracle project plus the upstream commit recorded in #adr(10). Saga's native contracts, not Reactor's API, define the product.],
       [A scenario runs against live Reactor and against Saga, normalizes both outputs to one language-neutral text format, and compares them mechanically. A claimed match must produce an empty difference. A claimed deliberate difference must byte-match a checked-in expected difference. A change in either difference fails the check instead of silently reclassifying behavior.],
       [Captured raw Reactor output is retained separately as evidence of the Reactor side and is verified against a live run; it is not the input to the comparison.],
       [An expected difference is recomputed after a reviewed behavior change, never edited by hand.],

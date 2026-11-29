@@ -4,6 +4,13 @@
 //// `Completed`, so the posting is not repeated. A missing checkpoint is never
 //// evidence that the posting rolled back.
 ////
+//// The resolver answers `NotSent` only when a lookup that succeeded proves
+//// the posting never committed. That proof holds here because the posting
+//// and its record are written together, by the action itself, in one
+//// transaction: a committed record is the posting. When the record could be
+//// written separately, or the lookup fails, absence proves nothing and the
+//// answer is `MaybeSent`.
+////
 //// The posting record here is a process-independent in-memory table standing
 //// in for an application transaction. The real PostgreSQL version of this
 //// sequence is exercised by the Oversight financial-recovery consumer
@@ -32,9 +39,24 @@ fn attempts_key(operation: String) -> String {
   "order_consumer_posting_attempts:" <> operation
 }
 
-/// The application's posting record: the operation id is the business identity.
-fn recorded_posting(operation: String) -> Result(String, Nil) {
-  table_get(posting_key(operation), Error(Nil))
+/// What a read of the application's posting record established. The
+/// operation id is the business identity.
+type Lookup {
+  /// The record exists, with the posting's receipt.
+  Posted(receipt: String)
+  /// The read succeeded and found no record.
+  NoRecord
+  /// The read did not complete, so it establishes nothing.
+  LookupFailed
+}
+
+fn recorded_posting(operation: String) -> Lookup {
+  // An in-memory table read cannot fail; a database read returns
+  // `LookupFailed` on a connection error or timeout.
+  case table_get(posting_key(operation), Error(Nil)) {
+    Ok(receipt) -> Posted(receipt)
+    Error(Nil) -> NoRecord
+  }
 }
 
 fn attempts(operation: String) -> Int {
@@ -61,11 +83,14 @@ fn persistence() {
       input: text,
       output: text,
       resolve: fn(operation, _key) {
-        // Completed only when the application's record establishes the
-        // result; an absent record is NotSent only with proof of absence.
         case recorded_posting(operation) {
-          Ok(receipt) -> durable.Completed(receipt)
-          Error(Nil) -> durable.NotSent
+          // The record establishes the result.
+          Posted(receipt) -> durable.Completed(receipt)
+          // Proof of absence: the posting writes its record in the same
+          // transaction, so no committed record means no committed posting.
+          NoRecord -> durable.NotSent
+          // A failed read is inconclusive; the execution suspends.
+          LookupFailed -> durable.MaybeSent
         }
       },
     )

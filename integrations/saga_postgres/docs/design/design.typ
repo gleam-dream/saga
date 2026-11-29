@@ -326,7 +326,7 @@
       [Migration version two moves checkpoints into `saga_records` (one row per execution and key, deleted with its execution) and drops the execution table's checkpoint column, discarding checkpoints of the earlier single-record format; unfinished executions must be drained first. It replaces the partial index with an index on phase then id in byte order, and records version two last. #adr(6) records the record rows.],
       [The index serves paged discovery within one phase. Lease time is checked dynamically rather than indexed as a fixed expiry bucket; a large population of live rows in one phase can still require filtering.],
       [The watermark is maximum version, not a list of gaps or migration checksums. A newer recorded version causes this package to apply nothing older and does not establish that an older adapter understands every newer schema.],
-      [Append numbered migrations; preserve released migration statements. Internal statement lists and checked-in SQL up sections must agree statement for statement; #adr(2) records that dual entry point.],
+      [Append numbered migrations; never change the statements of an existing migration. Internal statement lists and checked-in SQL up sections must agree statement for statement; #adr(2) records that dual entry point.],
     )
   ]
   #subsection(title: "Application migration tooling")[
@@ -373,7 +373,7 @@
     [*Evidence surface*], [*Assertions*], [*Limit*],
     [Saga storage conformance], [Atomic creation, transferable claims, cancellation races, stale/refused writes, release, live/lost ownership, discovery, killed-runner recovery], [One VM; adapter owner-loss allowance is separate from scenario operation timeout.],
     [Configuration tests], [Lease/renewal defaults and minimum; default call timeout; pool-handle password exclusion], [No general credential/redaction or hostile-server proof.],
-    [Migration tests], [Concurrent/idempotent installation, independent schemas, invalid names, newer watermark, unreachable target, external SQL application], [Current version one; no historical upgrade chain or failover test.],
+    [Migration tests], [Concurrent/idempotent installation, independent schemas, invalid names, newer watermark, unreachable target, external SQL application], [Versions one and two, including an upgrade from version one that keeps execution rows; no failover test.],
     [Store tests], [Refusal precedence, missing execution, phase discovery, current renewal, stale proof, blocked query timeout, expired unreplaced claim], [Timeout test covers a row lock on the normal pooled path.],
     [Durable tests], [Saved result reuse, long live runner heartbeat, prompt killed-runner release, lost-release fallback, resolver recovery, pre-drive cancellation], [Lost release is simulated; no multi-node partition or database power loss.],
     [Shared-pool consumer], [Five concurrent durable runs plus application writes using two connections], [Demonstrates borrowed pool composition; does not establish performance/fairness under overload.],
