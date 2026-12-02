@@ -7,7 +7,7 @@
 > - `execution.Unresolved` carries the held `saga.AttemptFailure`, and `saga.Hold` takes no argument.
 > - Durable checkpoints are saved as per-step records; custom storage adapters implement the new port.
 > - `durable.list(storage, phase:, after:, limit:)` replaces `durable.unfinished`.
-> - Depend on `saga >= 0.3.0 and < 0.4.0` and `sinal >= 0.2.0 and < 0.4.0`; use `saga_postgres-v0.2.0` with PostgreSQL.
+> - Depend on `saga >= 0.3.0 and < 0.4.0` and `sinal >= 0.2.0 and < 0.4.0`; use `saga_postgres-v0.2.1` with PostgreSQL (`saga_postgres-v0.2.0` requires `sinal` below 0.3.0).
 
 [![CI](https://github.com/gleam-dream/saga/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gleam-dream/saga/actions/workflows/ci.yml)
 [![saga on Hex](https://img.shields.io/hexpm/v/saga?label=Hex%3A%20saga)](https://hex.pm/packages/saga)
@@ -49,7 +49,7 @@ saga = ">= 0.3.0 and < 0.4.0"
 
 # Optional: PostgreSQL storage for durable executions.
 pog = ">= 4.1.0 and < 4.2.0"
-saga_postgres = { git = "https://github.com/gleam-dream/saga.git", ref = "saga_postgres-v0.2.0", path = "integrations/saga_postgres" }
+saga_postgres = { git = "https://github.com/gleam-dream/saga.git", ref = "saga_postgres-v0.2.1", path = "integrations/saga_postgres" }
 ```
 
 Commit `gleam.toml` and `manifest.toml` to retain the resolved versions and Git commit.

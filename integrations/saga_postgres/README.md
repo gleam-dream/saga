@@ -4,7 +4,7 @@
 >
 > - **Drain every unfinished durable execution before you upgrade.** Migration 2 drops `saga_executions.data` and so deletes every checkpoint saved by 0.1, finished or not.
 > - Checkpoints are stored one record per row in a new table, `saga_records`.
-> - Use `ref = "saga_postgres-v0.2.0"` and `saga >= 0.3.0 and < 0.4.0`. `saga_postgres.storage(config)` and the configuration functions keep their signatures.
+> - Use `ref = "saga_postgres-v0.2.1"` and `saga >= 0.3.0 and < 0.4.0`. `saga_postgres.storage(config)` and the configuration functions keep their signatures.
 
 [![CI](https://github.com/gleam-dream/saga/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gleam-dream/saga/actions/workflows/ci.yml)
 [![saga on Hex](https://img.shields.io/hexpm/v/saga?label=Hex%3A%20saga)](https://hex.pm/packages/saga)
@@ -24,7 +24,7 @@ gleam_stdlib = ">= 0.70.0 and < 2.0.0"
 gleam_time = ">= 1.11.0 and < 2.0.0"
 pog = ">= 4.1.0 and < 4.2.0"
 saga = ">= 0.3.0 and < 0.4.0"
-saga_postgres = { git = "https://github.com/gleam-dream/saga.git", ref = "saga_postgres-v0.2.0", path = "integrations/saga_postgres" }
+saga_postgres = { git = "https://github.com/gleam-dream/saga.git", ref = "saga_postgres-v0.2.1", path = "integrations/saga_postgres" }
 ```
 
 Commit `gleam.toml` and `manifest.toml` to retain the resolved versions and Git commit.
