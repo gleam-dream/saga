@@ -22,4 +22,4 @@ gleam_erlang = { version = ">= 1.0.0 and < 2.0.0" }
 gleam_stdlib = { version = ">= 0.70.0 and < 2.0.0" }
 gleam_time = { version = ">= 1.11.0 and < 2.0.0" }
 saga = { path = ".." }
-sinal = { version = ">= 0.2.0 and < 0.3.0" }
+sinal = { version = ">= 0.2.0 and < 0.4.0" }

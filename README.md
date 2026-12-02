@@ -7,7 +7,7 @@
 > - `execution.Unresolved` carries the held `saga.AttemptFailure`, and `saga.Hold` takes no argument.
 > - Durable checkpoints are saved as per-step records; custom storage adapters implement the new port.
 > - `durable.list(storage, phase:, after:, limit:)` replaces `durable.unfinished`.
-> - Depend on `saga >= 0.3.0 and < 0.4.0` and `sinal >= 0.2.0 and < 0.3.0`; use `saga_postgres-v0.2.0` with PostgreSQL.
+> - Depend on `saga >= 0.3.0 and < 0.4.0` and `sinal >= 0.2.0 and < 0.4.0`; use `saga_postgres-v0.2.0` with PostgreSQL.
 
 [![CI](https://github.com/gleam-dream/saga/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gleam-dream/saga/actions/workflows/ci.yml)
 [![saga on Hex](https://img.shields.io/hexpm/v/saga?label=Hex%3A%20saga)](https://hex.pm/packages/saga)

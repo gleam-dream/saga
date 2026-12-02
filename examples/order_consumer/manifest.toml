@@ -28,4 +28,4 @@ gleam_time = { version = ">= 1.11.0 and < 2.0.0" }
 gleeunit = { version = ">= 1.0.0 and < 2.0.0" }
 json_blueprint = { version = ">= 3.0.0 and < 4.0.0" }
 saga = { path = "../.." }
-sinal = { version = ">= 0.2.0 and < 0.3.0" }
+sinal = { version = ">= 0.2.0 and < 0.4.0" }
