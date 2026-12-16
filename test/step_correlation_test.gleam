@@ -1,6 +1,7 @@
 //// A step reads its run's correlation from the `EffectKey` it already
 //// receives, in `effect`, `undo`, `compensate` and the durable resolvers.
 
+import gleam/bit_array
 import gleam/dict
 import gleam/erlang/process
 import gleam/list
@@ -110,7 +111,8 @@ pub fn local_run_without_a_correlation_gets_a_fresh_one_test() {
   let first = run()
   let second = run()
   { first != second } |> should.be_true
-  string.byte_size(correlation.to_string(first)) |> should.equal(32)
+  bit_array.byte_size(bit_array.from_string(correlation.to_string(first)))
+  |> should.equal(32)
 }
 
 /// The correlation a step reads is the one its run's events carry.

@@ -50,6 +50,7 @@
 //// }
 //// ```
 
+import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -2070,7 +2071,9 @@ pub fn persistence_stamp(
 
 fn frame(parts: List(String)) -> String {
   list.map(parts, fn(part) {
-    int.to_string(string.byte_size(part)) <> ":" <> part
+    int.to_string(bit_array.byte_size(bit_array.from_string(part)))
+    <> ":"
+    <> part
   })
   |> string.concat
 }
