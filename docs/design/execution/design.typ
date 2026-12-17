@@ -278,6 +278,20 @@
     [A retry decided after the run began settling for another reason is reported as retry-superseded, never as an exhausted budget.],
     [Settling ends as soon as nothing is in flight. A settle window of zero rolls back at once and reports in-flight steps as interrupted. The window is set per run, never per cancellation.],
   )
+  #subsection(title: "Outcomes as done, failed or uncertain")[
+    #points([A durable runtime, or any caller that records attempts at an outside effect, reads each outcome as done, performed with a result; failed, so trying again cannot duplicate an effect; or uncertain, not known whether it was performed. Saga has no type for these three; its attempt results, recovery evidence and caller result map to them as follows.])
+    #md-table(3, (
+      [*Saga value*], [*Effect outcome*], [*Why*],
+      [Attempt Ok(output); resolver Evidence Completed(output)], [done], [The action happened, with this result],
+      [AttemptFailure Returned(error); resolver Evidence Failed(error)], [failed, or uncertain when unknown_when marks the error], [A resolver's Failed is restored as the attempt's own returned error and follows the same rule],
+      [Resolver Evidence NotSent], [failed], [The action provably never happened, so Saga may run it again under the same key],
+      [AttemptFailure Crashed or TimedOut; resolver Evidence MaybeSent], [uncertain], [The action ended without a result; Saga records it as an unknown effect],
+      [outcome.classify Ok(output)], [done], [Clean Completed: every action returned],
+      [outcome.classify Error(Definitely(message))], [failed], [Nothing the run did is left in place],
+      [outcome.classify Error(Unknown(evidence))], [uncertain], [An effect is unknown or left in place],
+    ))
+    #points([Failed rests on the step author's contract, not on a check by Saga: a step whose run returns an error that unknown_when does not mark must leave nothing in place. An error after which the effect may have happened belongs in unknown_when. Definitely does not mean that nothing was performed: effects that happened were undone, so nothing is left in place and a deliberate retry cannot duplicate one.])
+  ]
 ])
 
 #section(title: "Time and capacity", lead: "A duration bounds its named operation; it is not an end-to-end return promise.", body: [

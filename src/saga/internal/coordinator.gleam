@@ -27,6 +27,7 @@
 /// `saga/telemetry` events are emitted after each corresponding state
 /// transition, from this process; a raising Sinal handler cannot change the
 /// run's outcome (`sinal.emit`'s own dispatch isolates handler failure).
+import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Monitor, type Pid, type Subject, type Timer}
 import gleam/int
@@ -2828,7 +2829,7 @@ pub fn execute_saved(
 fn step_base(state: RunState(o, e, u), id: Int) -> String {
   let execution = state.key_scope
   let position = dict.get(state.positions, id) |> result.unwrap(-1)
-  int.to_string(string.byte_size(execution))
+  int.to_string(bit_array.byte_size(bit_array.from_string(execution)))
   <> ":"
   <> execution
   <> ":"

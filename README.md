@@ -190,6 +190,21 @@ Choose storage for the failure scope you need:
 
 Saga lists executions by phase with `durable.list` (pending and suspended separately, paged by id) but does not schedule or drive them. Your application decides when to reconnect and call `durable.drive`. An interrupted external effect must be resolved before Saga can safely continue: report `Completed` only with proof, `NotSent` only when absence is known, and otherwise preserve uncertainty for reconciliation.
 
+## Outcomes as done, failed or uncertain
+
+A durable runtime, or any caller that records attempts at an outside effect, needs to know whether each effect is done (performed, with a result), failed (trying again cannot duplicate it) or uncertain (not known whether it was performed). Saga keeps its own types; they map to these three:
+
+| Saga value                                        | Effect outcome                                         | Why                                                                    |
+| ------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| attempt `Ok(output)`, `durable.Completed(output)` | done                                                   | The action happened, with this result.                                 |
+| `Returned(error)`, `durable.Failed(error)`        | failed, or uncertain when `unknown_when` marks `error` | A resolver's `Failed` is restored as the attempt's own returned error. |
+| `durable.NotSent`                                 | failed                                                 | The action provably never happened.                                    |
+| `Crashed`, `TimedOut`, `durable.MaybeSent`        | uncertain                                              | The action ended without a known result.                               |
+| `outcome.Definitely(message)`                     | failed                                                 | Nothing the run did is left in place.                                  |
+| `outcome.Unknown(evidence)`                       | uncertain                                              | An effect is unknown or left in place.                                 |
+
+"Failed" rests on the step author's contract: a step that returns an error `unknown_when` does not mark must leave nothing in place; mark any error after which the effect may have happened. `Definitely` does not mean nothing was performed: effects that happened were undone, so nothing is left in place.
+
 ## Examples and references
 
 The [order consumer](examples/order_consumer/README.md) is a separate Gleam package that compiles and runs examples for checkout, configuration, unknown effects, durable operations, reconnection, and committed-effect recovery. Its test suite exercises the public modules.
