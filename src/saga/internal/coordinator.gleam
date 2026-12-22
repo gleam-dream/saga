@@ -854,9 +854,10 @@ pub fn untracked_workers(
 }
 
 /// Ends a run whose coordinator raised again, or raised while starting to
-/// settle. Each worker it kills gets the stop event the settle window or an
-/// undo crash would emit, so observers see every span closed. A durable run stops under its last checkpoint, which still holds
-/// the journal, as when its driver is lost. A local run kills its
+/// settle. Each attempt and undo it kills gets the stop event the settle
+/// window or an undo crash would emit, so observers see every span closed. A
+/// durable run stops under its last checkpoint, which still holds the
+/// journal, as when its driver is lost. A local run kills its
 /// in-flight work, reported interrupted, and reports every journal entry it
 /// did not undo as `UndoCrashed` with the coordinator's crash: those
 /// effects stay in place.
@@ -928,13 +929,7 @@ fn interrupt(
   process.kill(pid)
   let address = node_address(state, node_id)
   // The same stop event the settle window emits for a worker it kills.
-  emit_step_stopped(
-    state,
-    address,
-    attempt_number_for(state, node_id),
-    telemetry.AttemptInterrupted,
-    duration_since_started(state, node_id),
-  )
+  stop_attempt(state, node_id, telemetry.AttemptInterrupted)
   record_unknown_effect(state, node_id, action, ActionInterrupted)
   |> fn(state) {
     RunState(..state, state: dict.insert(state.state, node_id, NodeInterrupted))
@@ -1349,8 +1344,7 @@ fn handle_attempt_done(
               state: dict.insert(state.state, node_id, NodeSkipped),
             ),
           )
-        AttemptSucceeded(commit) ->
-          commit_success(state, node_id, commit, telemetry.AttemptSucceeded)
+        AttemptSucceeded(commit) -> commit_success(state, node_id, commit)
         AttemptFailed(failure, recover, unknown) -> {
           let state = case unknown {
             False -> state
@@ -1362,21 +1356,25 @@ fn handle_attempt_done(
                 ActionReturnedUnknown,
               )
           }
+          let kind = case unknown {
+            True -> telemetry.AttemptUnknown
+            False -> attempt_result_kind(failure)
+          }
           case recover, unknown {
-            None, True ->
-              end_unknown(state, node_id, failure, telemetry.AttemptUnknown)
-            None, False ->
-              fail_terminal(
-                state,
-                node_id,
-                failure,
-                attempt_result_kind(failure),
-              )
+            None, True -> {
+              stop_attempt(state, node_id, kind)
+              end_unknown(state, node_id, failure)
+            }
+            None, False -> {
+              stop_attempt(state, node_id, kind)
+              fail_terminal(state, node_id, failure)
+            }
             Some(prepare_recovery), _ ->
               start_recovery_from_returned(
                 state,
                 node_id,
                 failure,
+                kind,
                 prepare_recovery,
               )
           }
@@ -1398,13 +1396,10 @@ fn commit_success(
   state: RunState(o, e, u),
   node_id: Int,
   commit: fn(Store) -> #(Store, Option(fn() -> Result(Nil, u))),
-  step_kind: telemetry.AttemptKind,
 ) -> RunState(o, e, u) {
   let assert Ok(n) = dict.get(state.nodes, node_id)
-  let attempt_number = attempt_number_for(state, node_id)
-  let duration = duration_since_started(state, node_id)
   let #(next_store, undo) = commit(state.store)
-  emit_step_stopped(state, n.address, attempt_number, step_kind, duration)
+  stop_attempt(state, node_id, telemetry.AttemptSucceeded)
   let entry = JournalEntry(node_id: node_id, address: n.address, undo: undo)
   let dependent_ids = dict.get(state.dependents, node_id) |> option_unwrap_list
   let state =
@@ -1491,19 +1486,23 @@ fn start_recovery_from_returned(
   state: RunState(o, e, u),
   node_id: Int,
   failure: AttemptFailure(e),
+  kind: telemetry.AttemptKind,
   prepare_recovery: fn(Attempt) -> fn() -> ErasedRecovery(e, u),
 ) -> RunState(o, e, u) {
   let assert Ok(NodeAttempting(_seq, attempt_number, _pid, _timer, _started_at)) =
     dict.get(state.state, node_id)
   let assert Ok(n) = dict.get(state.nodes, node_id)
   let attempt = attempt_context(state, node_id, attempt_number, n.max_attempts)
-  spawn_recovery(
-    state,
-    node_id,
-    attempt_number,
-    failure,
-    prepare_recovery(attempt),
-  )
+  let deciding =
+    spawn_recovery(
+      state,
+      node_id,
+      attempt_number,
+      failure,
+      prepare_recovery(attempt),
+    )
+  stop_attempt(state, node_id, kind)
+  deciding
 }
 
 fn spawn_recovery(
@@ -1622,24 +1621,13 @@ fn handle_recovery_done(
             }
             False, _ -> fail_terminal_retry_limit(state, node_id)
           }
-        EContinue(commit), _ ->
-          commit_success(state, node_id, commit, telemetry.AttemptSucceeded)
-        EAbort(error), _ ->
-          fail_terminal(
-            state,
-            node_id,
-            node.Returned(error),
-            telemetry.AttemptFailed,
-          )
+        EContinue(commit), _ -> commit_success(state, node_id, commit)
+        EAbort(error), _ -> fail_terminal(state, node_id, node.Returned(error))
         EAbortCleanup(error, cleanup_error), _ -> {
           let cleanup_failure =
             CleanupFailed(node_address(state, node_id), cleanup_error)
           state
-          |> fail_terminal(
-            node_id,
-            node.Returned(error),
-            telemetry.AttemptFailed,
-          )
+          |> fail_terminal(node_id, node.Returned(error))
           |> record_compensation_failure(cleanup_failure)
         }
         EHold, _ -> {
@@ -1754,13 +1742,10 @@ fn handle_task_crashed(
               ActionCrashed(crash),
             )
           case n.prepare_crash_recovery {
-            None ->
-              end_unknown(
-                state,
-                node_id,
-                Crashed(crash),
-                telemetry.AttemptCrashed,
-              )
+            None -> {
+              stop_attempt(state, node_id, telemetry.AttemptCrashed)
+              end_unknown(state, node_id, Crashed(crash))
+            }
             Some(prepare) ->
               start_crash_recovery(state, node_id, prepare, Crashed(crash))
           }
@@ -1768,13 +1753,14 @@ fn handle_task_crashed(
         Ok(NodeCompensating(_seq, attempt_number, ..)) -> {
           let compensation_failure =
             CompensationCrashed(node_address(state, node_id), crash)
+          stop_undecided(state, node_id, telemetry.DecisionCrashed)
           state
           |> record_unknown_effect(
             node_id,
             StepCompensation(attempt_number),
             ActionCrashed(crash),
           )
-          |> end_unknown(node_id, Crashed(crash), telemetry.AttemptCrashed)
+          |> end_unknown(node_id, Crashed(crash))
           |> record_compensation_failure(compensation_failure)
         }
         _ -> state
@@ -1792,13 +1778,16 @@ fn start_crash_recovery(
     dict.get(state.state, node_id)
   let assert Ok(n) = dict.get(state.nodes, node_id)
   let attempt = attempt_context(state, node_id, attempt_number, n.max_attempts)
-  spawn_recovery(
-    state,
-    node_id,
-    attempt_number,
-    failure,
-    prepare(failure, attempt, state.store),
-  )
+  let deciding =
+    spawn_recovery(
+      state,
+      node_id,
+      attempt_number,
+      failure,
+      prepare(failure, attempt, state.store),
+    )
+  stop_attempt(state, node_id, attempt_result_kind(failure))
+  deciding
 }
 
 // ---------------------------------------------------------------------------
@@ -1838,10 +1827,9 @@ fn handle_step_timeout_fired(
                 // Bump to a fresh (unreachable) seq so a stray late message
                 // from the killed task cannot be mistaken for this attempt,
                 // but keep the *original* `started_at` — this killed
-                // attempt's own `step_stopped` (emitted either by
-                // `fail_terminal` just below, when there is no decider, or
-                // right here otherwise) must report its real elapsed time,
-                // not the ~0 duration a freshly-taken timestamp would give.
+                // attempt's own `step_stopped` must report its real elapsed
+                // time, not the ~0 duration a freshly-taken timestamp would
+                // give.
                 NodeAttempting(
                   ffi.unique_integer(),
                   attempt_number,
@@ -1857,34 +1845,12 @@ fn handle_step_timeout_fired(
               ActionTimedOut,
             )
           case n.prepare_crash_recovery {
-            None ->
-              // No decider: `end_unknown` below is this attempt's own
-              // terminal outcome, and it emits `step_stopped` using this
-              // same attempt's real duration (its `started_at` was just
-              // preserved above) — a single, correct event, so nothing
-              // extra is needed here.
-              end_unknown(state, node_id, TimedOut, telemetry.AttemptTimedOut)
-            Some(prepare) -> {
-              // A decider exists: the decision's own resolution
-              // (`fail_terminal`/`commit_success`, from
-              // `handle_recovery_done`) will emit a *different*
-              // `step_stopped` later, using the decider task's own
-              // (much shorter) duration and its own outcome kind — never
-              // `AttemptTimedOut`. Without emitting one here, the killed
-              // attempt's own timeout would never be reported at all, so
-              // it is emitted now, using its real elapsed duration, before
-              // `start_crash_recovery` moves the node into
-              // `NodeCompensating` with its own fresh `started_at`.
-              let duration = ffi.monotonic_time() - started_at
-              emit_step_stopped(
-                state,
-                n.address,
-                attempt_number,
-                telemetry.AttemptTimedOut,
-                duration,
-              )
-              start_crash_recovery(state, node_id, prepare, TimedOut)
+            None -> {
+              stop_attempt(state, node_id, telemetry.AttemptTimedOut)
+              end_unknown(state, node_id, TimedOut)
             }
+            Some(prepare) ->
+              start_crash_recovery(state, node_id, prepare, TimedOut)
           }
         }
         _ -> state
@@ -1908,13 +1874,14 @@ fn handle_cleanup_timeout_fired(
           process.kill(pid)
           let compensation_failure =
             CompensationTimedOut(node_address(state, node_id))
+          stop_undecided(state, node_id, telemetry.DecisionTimedOut)
           state
           |> record_unknown_effect(
             node_id,
             StepCompensation(attempt_number),
             ActionTimedOut,
           )
-          |> end_unknown(node_id, TimedOut, telemetry.AttemptTimedOut)
+          |> end_unknown(node_id, TimedOut)
           |> record_compensation_failure(compensation_failure)
         }
         _ -> state
@@ -1986,12 +1953,8 @@ fn fail_terminal(
   state: RunState(o, e, u),
   node_id: Int,
   failure: AttemptFailure(e),
-  step_kind: telemetry.AttemptKind,
 ) -> RunState(o, e, u) {
   let address = node_address(state, node_id)
-  let attempt_number = attempt_number_for(state, node_id)
-  let duration = duration_since_started(state, node_id)
-  emit_step_stopped(state, address, attempt_number, step_kind, duration)
   let cause = case failure {
     Returned(error) -> StepFailed(address, error)
     Crashed(crash) -> StepCrashed(address, crash)
@@ -2088,22 +2051,16 @@ fn end_unknown(
   state: RunState(o, e, u),
   node_id: Int,
   failure: AttemptFailure(e),
-  step_kind: telemetry.AttemptKind,
 ) -> RunState(o, e, u) {
   let assert Ok(n) = dict.get(state.nodes, node_id)
   case n.rolls_back_unknown {
-    True -> fail_terminal(state, node_id, failure, step_kind)
-    False -> {
-      let address = node_address(state, node_id)
-      let attempt_number = attempt_number_for(state, node_id)
-      let duration = duration_since_started(state, node_id)
-      emit_step_stopped(state, address, attempt_number, step_kind, duration)
+    True -> fail_terminal(state, node_id, failure)
+    False ->
       begin_unresolved(
         RunState(..state, running: state.running - 1),
         node_id,
         failure,
       )
-    }
   }
 }
 
@@ -2250,15 +2207,7 @@ fn handle_settle_fired(
           let acc =
             record_unknown_effect(acc, node_id, action, ActionInterrupted)
           let address = node_address(acc, node_id)
-          let attempt_number = attempt_number_for(acc, node_id)
-          let duration = duration_since_started(acc, node_id)
-          emit_step_stopped(
-            acc,
-            address,
-            attempt_number,
-            telemetry.AttemptInterrupted,
-            duration,
-          )
+          stop_attempt(acc, node_id, telemetry.AttemptInterrupted)
           let acc =
             RunState(
               ..acc,
@@ -2649,6 +2598,46 @@ fn emit_step_started(
       step: address_to_string(address),
       attempt: attempt,
     ),
+  )
+}
+
+/// Sends the one `step_stopped` of the attempt `node_id` is running. Every
+/// path that ends an attempt calls this once, with the state from before the
+/// node leaves `NodeAttempting`. While the node is compensating it sends
+/// nothing: that attempt already ended, and sent its stop, before its
+/// decider started.
+fn stop_attempt(
+  state: RunState(o, e, u),
+  node_id: Int,
+  result: telemetry.AttemptKind,
+) -> Nil {
+  case dict.get(state.state, node_id) {
+    Ok(NodeAttempting(_seq, attempt, _pid, _timer, started_at)) ->
+      emit_step_stopped(
+        state,
+        node_address(state, node_id),
+        attempt,
+        result,
+        ffi.monotonic_time() - started_at,
+      )
+    _ -> Nil
+  }
+}
+
+/// Sends the `compensation_stopped` of a decider that ended without a
+/// decision.
+fn stop_undecided(
+  state: RunState(o, e, u),
+  node_id: Int,
+  decision: telemetry.DecisionKind,
+) -> Nil {
+  emit_compensation_stopped(
+    state,
+    node_address(state, node_id),
+    attempt_number_for(state, node_id),
+    decision,
+    NoRetryDelay,
+    duration_since_started(state, node_id),
   )
 }
 
