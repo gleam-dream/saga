@@ -24,6 +24,23 @@
 ////   reports the same one. The steps of the run read the same value with
 ////   `saga.correlation_of` of their `saga.EffectKey`.
 ////
+//// Each attempt sends one `step_stopped` when it ends, with how the attempt
+//// ended and its own duration. If the step has a `saga.compensate` decider,
+//// the decision then sends one `compensation_stopped`. What the decision
+//// leads to sends no second `step_stopped`: an attempt that crashed and was
+//// answered with `Continue` is reported as crashed. A decider killed by the
+//// settle window or by a coordinator crash sends no event, and the
+//// `interrupted` count of `run_stopped` includes it.
+////
+//// A durable run can leave a `step_started` without its `step_stopped`:
+////
+//// - the runner died, or its drive timed out, before the attempt ended; the
+////   next drive sends `step_started` again with the same attempt number;
+//// - the attempt could not be resolved or saved, so the run suspended; the
+////   next drive sends `step_started` again;
+//// - a resumed attempt proved absent while the run was already stopping, so
+////   its step was skipped.
+////
 //// Read metadata fields by label: a later release may add fields.
 ////
 //// A run's coordinator emits each event after the state change it
@@ -66,6 +83,13 @@ pub type RunMetadata {
 }
 
 /// `[saga, run, stop]` measurements: total duration and settlement counts.
+///
+/// `interrupted` counts differently by outcome, so do not compare it between
+/// them. For `OutcomeCompletedWithUnknownEffects` it is the number of unknown
+/// effects of every kind, crashes and errors marked by `saga.unknown_when`
+/// included. For a failed, cancelled or unresolved run it counts only
+/// attempts that timed out, and attempts and decisions killed while they
+/// were running.
 pub type RunStopMeasurements {
   RunStopMeasurements(
     duration: Int,
@@ -121,7 +145,8 @@ pub type StepStopMeasurements {
   StepStopMeasurements(duration: Int)
 }
 
-/// The closed set of ways one attempt can end, for `[saga, step, stop]`.
+/// The closed set of ways one attempt can end, for `[saga, step, stop]`. It
+/// describes the attempt itself, never the decision that follows it.
 /// `AttemptUnknown` is a returned error that `saga.unknown_when` classified
 /// as a possible effect.
 pub type AttemptKind {
@@ -147,7 +172,8 @@ pub type StepStopMetadata {
 }
 
 /// The closed set of recovery decisions, for
-/// `[saga, step, compensate, stop]`.
+/// `[saga, step, compensate, stop]`. `DecisionCrashed` and
+/// `DecisionTimedOut` are deciders that ended without a decision.
 pub type DecisionKind {
   DecisionRetry
   DecisionContinue
