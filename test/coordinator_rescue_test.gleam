@@ -159,6 +159,9 @@ fn stop_events(events: process.Subject(String)) -> sinal.SubscriptionPlan {
       }
       process.send(events, "step_stop:" <> d.step <> ":" <> result)
     }),
+    sinal.subscription(telemetry.compensation_stopped(), fn(_m, d) {
+      process.send(events, "decision_stop:" <> d.step)
+    }),
     sinal.subscription(telemetry.undo_stopped(), fn(_m, d) {
       let result = case d.result {
         telemetry.UndoCrashedKind -> "crashed"
@@ -217,6 +220,41 @@ pub fn second_raise_closes_the_interrupted_attempt_span_test() {
     "step_start:reserve", "step_stop:reserve:other", "step_start:ship",
     "step_stop:ship:interrupted",
   ])
+}
+
+/// A second raise that kills a decider sends nothing for it: the failed
+/// attempt already sent its own stop, and the decision never ended.
+pub fn second_raise_during_a_decision_sends_no_second_stop_test() -> Nil {
+  let events = process.new_subject()
+  let gate = probe.new_gate()
+  let workflow =
+    saga.define("wf", fn(input) {
+      input
+      |> saga.perform(
+        saga.step("charge", fn(_x: Int) -> Result(Int, String) {
+          Error("declined")
+        })
+        |> saga.compensate(max_attempts: 2, with: fn(_failed) {
+          probe.enter(gate)
+          saga.Retry
+        }),
+      )
+    })
+  let config =
+    execution.config()
+    |> execution.with_settle_timeout(duration.seconds(30))
+  let assert Ok(sinal.SubscriptionCompletion(outcome, [])) =
+    sinal.with_subscriptions(stop_events(events), fn() {
+      let assert Ok(run) = execution.start(workflow, 7, config)
+      let assert Ok(_) = probe.wait_entered(gate, 2000)
+      let poison = coordinator.ProgressRequest(coerce(Nil))
+      process.send(control(run), poison)
+      process.send(control(run), poison)
+      execution.await(run, duration.seconds(5))
+    })
+  let assert Ok(execution.Failed(execution.CoordinatorCrashed(_), _)) = outcome
+  received(events, [])
+  |> should.equal(["step_start:charge", "step_stop:charge:other"])
 }
 
 /// A second raise during rollback kills the undo in flight and emits its

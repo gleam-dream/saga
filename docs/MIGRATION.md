@@ -189,3 +189,18 @@ These need no code change in most applications.
 - **A settling run does not start a proven-absent attempt.** When a durable run resumes while it settles after a failure or a deadline, an interrupted attempt with no saved input, or one its resolver proves `NotSent`, is no longer started; it settles as absent and the run rolls back.
 - **The checkpoint size limit counts every record.** `max_checkpoint_bytes` (default 16 MiB) bounds the records of a checkpoint together. A commit writes only the records that changed, but an execution whose checkpoint grows past the bound still suspends.
 - **Telemetry handlers follow Sinal 0.2.** A Sinal handler attached to Saga's events is detached when the attaching process exits. Attach it from a process that outlives the runs it observes, such as a supervised one.
+
+## After 0.3.1: telemetry reports every attempt once
+
+No code change is needed: no event, field or type changes. The numbers do, so check dashboards and alerts that read Saga's step events.
+
+A step with a `saga.compensate` decider now sends exactly one `[saga, step, stop]` for each attempt, when the attempt ends, and one `[saga, step, compensate, stop]` for each decision. Before, an attempt that crashed or returned an error sent no stop when it was retried or held, and an attempt that was continued or aborted sent a stop that described the decision.
+
+- **More failed attempts.** `failed`, `unknown` and `crashed` stops now include the attempts that were retried or held.
+- **Fewer successes.** An attempt answered with `Continue` is reported as it ended, no longer also as `succeeded`.
+- **Fewer double counts.** An attempt that timed out no longer sends a second stop when its decision continues, aborts, crashes or times out.
+- **Different durations.** A stop measures the attempt. It often measured the decider, which was usually shorter, but longer when the decider was slow or timed out.
+- **New decision values in use.** A decider that crashes or times out sends a decision of `crashed` or `timed_out`. Before, it was reported as the end of the attempt.
+- **Fewer `interrupted` stops.** A decider killed by the settle window or by a coordinator crash sends no event. The `interrupted` count of `[saga, run, stop]` still includes it and is unchanged.
+
+`saga/telemetry` states when a durable run can start an attempt without a stop event, and how `interrupted` is counted.
