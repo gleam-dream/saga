@@ -637,13 +637,13 @@ fn assert_one_stop_per_attempt(
   ])
 }
 
-pub fn a_returned_error_sends_one_stop_before_its_decision_test() {
+pub fn a_returned_error_sends_one_stop_before_its_decision_test() -> Nil {
   assert_one_stop_per_attempt(ReturnsError, "stop failed #1", after_last_retry: [
     "undo reserve",
   ])
 }
 
-pub fn an_unknown_error_sends_one_stop_before_its_decision_test() {
+pub fn an_unknown_error_sends_one_stop_before_its_decision_test() -> Nil {
   assert_one_stop_per_attempt(
     ReturnsUnknown,
     "stop unknown #1",
@@ -651,11 +651,11 @@ pub fn an_unknown_error_sends_one_stop_before_its_decision_test() {
   )
 }
 
-pub fn a_crash_sends_one_stop_before_its_decision_test() {
+pub fn a_crash_sends_one_stop_before_its_decision_test() -> Nil {
   assert_one_stop_per_attempt(Crashes, "stop crashed #1", after_last_retry: [])
 }
 
-pub fn a_timeout_sends_one_stop_before_its_decision_test() {
+pub fn a_timeout_sends_one_stop_before_its_decision_test() -> Nil {
   assert_one_stop_per_attempt(
     TimesOut,
     "stop timed_out #1",
@@ -664,7 +664,7 @@ pub fn a_timeout_sends_one_stop_before_its_decision_test() {
 }
 
 /// A stop reports the attempt's own duration, never the decider's.
-pub fn a_stop_reports_the_attempt_duration_not_the_decider_test() {
+pub fn a_stop_reports_the_attempt_duration_not_the_decider_test() -> Nil {
   let durations = process.new_subject()
   let workflow =
     saga.define("durations", fn(input) {
@@ -695,7 +695,7 @@ pub fn a_stop_reports_the_attempt_duration_not_the_decider_test() {
 
 /// An attempt's stop is sent before its decider can run: while the handler of
 /// `step_stopped` holds the coordinator, no decider has started.
-pub fn a_stop_is_sent_before_the_decider_starts_test() {
+pub fn a_stop_is_sent_before_the_decider_starts_test() -> Nil {
   [ReturnsError, ReturnsUnknown, Crashes, TimesOut]
   |> list.map(fn(ending) {
     let deciders = probe.new_counter()
@@ -728,7 +728,7 @@ pub fn a_stop_is_sent_before_the_decider_starts_test() {
 
 /// A drive that resumes an interrupted decision reports the decision only:
 /// the drive that ran the attempt already sent its stop.
-pub fn a_resumed_decision_sends_no_second_stop_test() {
+pub fn a_resumed_decision_sends_no_second_stop_test() -> Nil {
   let log = process.new_subject()
   let owner = process.new_subject()
   let gate = probe.new_gate()

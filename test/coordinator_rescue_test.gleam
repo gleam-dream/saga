@@ -224,7 +224,7 @@ pub fn second_raise_closes_the_interrupted_attempt_span_test() {
 
 /// A second raise that kills a decider sends nothing for it: the failed
 /// attempt already sent its own stop, and the decision never ended.
-pub fn second_raise_during_a_decision_sends_no_second_stop_test() {
+pub fn second_raise_during_a_decision_sends_no_second_stop_test() -> Nil {
   let events = process.new_subject()
   let gate = probe.new_gate()
   let workflow =
