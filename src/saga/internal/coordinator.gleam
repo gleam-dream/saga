@@ -1370,13 +1370,7 @@ fn handle_attempt_done(
               fail_terminal(state, node_id, failure)
             }
             Some(prepare_recovery), _ ->
-              start_recovery_from_returned(
-                state,
-                node_id,
-                failure,
-                kind,
-                prepare_recovery,
-              )
+              start_recovery(state, node_id, failure, kind, prepare_recovery)
           }
         }
       }
@@ -1482,7 +1476,9 @@ fn decrement_dependents(
   })
 }
 
-fn start_recovery_from_returned(
+/// Ends the attempt `node_id` is running and starts its decider. The stop is
+/// sent first, so nothing the decider does can precede it.
+fn start_recovery(
   state: RunState(o, e, u),
   node_id: Int,
   failure: AttemptFailure(e),
@@ -1493,16 +1489,14 @@ fn start_recovery_from_returned(
     dict.get(state.state, node_id)
   let assert Ok(n) = dict.get(state.nodes, node_id)
   let attempt = attempt_context(state, node_id, attempt_number, n.max_attempts)
-  let deciding =
-    spawn_recovery(
-      state,
-      node_id,
-      attempt_number,
-      failure,
-      prepare_recovery(attempt),
-    )
   stop_attempt(state, node_id, kind)
-  deciding
+  spawn_recovery(
+    state,
+    node_id,
+    attempt_number,
+    failure,
+    prepare_recovery(attempt),
+  )
 }
 
 fn spawn_recovery(
@@ -1774,20 +1768,13 @@ fn start_crash_recovery(
   prepare: fn(AttemptFailure(e), Attempt, Store) -> fn() -> ErasedRecovery(e, u),
   failure: AttemptFailure(e),
 ) -> RunState(o, e, u) {
-  let assert Ok(NodeAttempting(_seq, attempt_number, _pid, _timer, _started_at)) =
-    dict.get(state.state, node_id)
-  let assert Ok(n) = dict.get(state.nodes, node_id)
-  let attempt = attempt_context(state, node_id, attempt_number, n.max_attempts)
-  let deciding =
-    spawn_recovery(
-      state,
-      node_id,
-      attempt_number,
-      failure,
-      prepare(failure, attempt, state.store),
-    )
-  stop_attempt(state, node_id, attempt_result_kind(failure))
-  deciding
+  start_recovery(
+    state,
+    node_id,
+    failure,
+    attempt_result_kind(failure),
+    fn(attempt) { prepare(failure, attempt, state.store) },
+  )
 }
 
 // ---------------------------------------------------------------------------
