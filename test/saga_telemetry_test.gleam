@@ -693,6 +693,39 @@ pub fn a_stop_reports_the_attempt_duration_not_the_decider_test() {
   { duration >= 50 } |> should.be_true
 }
 
+/// An attempt's stop is sent before its decider can run: while the handler of
+/// `step_stopped` holds the coordinator, no decider has started.
+pub fn a_stop_is_sent_before_the_decider_starts_test() {
+  [ReturnsError, ReturnsUnknown, Crashes, TimesOut]
+  |> list.map(fn(ending) {
+    let deciders = probe.new_counter()
+    let started = process.new_subject()
+    let workflow =
+      decided_workflow(ending, 1, fn() {
+        probe.counter_enter(deciders)
+        saga.Abort(Boom)
+      })
+    let plan =
+      sinal.subscriptions([
+        sinal.subscription(telemetry.step_stopped(), fn(_m, d) {
+          case d.step {
+            "s" -> {
+              process.sleep(50)
+              process.send(started, probe.total_entries(deciders))
+            }
+            _ -> Nil
+          }
+        }),
+      ])
+    let assert Ok(sinal.SubscriptionCompletion(Ok(_outcome), [])) =
+      sinal.with_subscriptions(plan, fn() {
+        execution.run(workflow, 0, execution.config())
+      })
+    process.receive(started, 0)
+  })
+  |> should.equal([Ok(0), Ok(0), Ok(0), Ok(0)])
+}
+
 /// A drive that resumes an interrupted decision reports the decision only:
 /// the drive that ran the attempt already sent its stop.
 pub fn a_resumed_decision_sends_no_second_stop_test() {
