@@ -10,23 +10,32 @@
 //// of misread.
 ////
 //// `json` is the ordinary constructor: it takes the `gleam/json` encoder and
-//// the `gleam/dynamic/decode` decoder an application already has. The
-//// encoder may refuse a value with a message, so a JSON Blueprint codec
-//// bridges with `result.map_error`:
+//// the `gleam/dynamic/decode` decoder an application already has. `new`
+//// takes two conversions of text, for a library that writes and reads the
+//// text itself. A JSON Blueprint codec uses it, and reads without the limits
+//// for untrusted input, because the text is a checkpoint that Saga saved:
 ////
 //// ```gleam
 //// import gleam/result
 //// import json/blueprint/codec as blueprint
+//// import json/blueprint/value
 //// import saga/codec
 ////
 //// let order =
-////   codec.json(
+////   codec.new(
 ////     "order-1",
 ////     fn(order) {
-////       blueprint.to_json(order_codec(), order)
+////       blueprint.encode_json(order_codec(), order)
 ////       |> result.map_error(blueprint.describe_encode_error)
 ////     },
-////     blueprint.decoder(order_codec()),
+////     fn(text) {
+////       blueprint.decode_json_with_limits(
+////         order_codec(),
+////         text,
+////         value.unlimited(),
+////       )
+////       |> result.map_error(blueprint.describe_decode_error)
+////     },
 ////   )
 //// ```
 ////
@@ -86,7 +95,7 @@ pub fn json(
 }
 
 /// A codec from a version and two text conversions, for a format other
-/// than JSON. `decode` must accept every text `encode` produces.
+/// than JSON or a library that reads JSON text itself. `decode` must accept every text `encode` produces.
 /// `durable.new` panics on an empty version.
 pub fn new(
   version: String,
