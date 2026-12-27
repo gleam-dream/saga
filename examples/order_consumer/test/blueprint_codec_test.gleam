@@ -1,9 +1,10 @@
 //// One JSON Blueprint codec serves a saga checkpoint codec through
-//// `codec.json` and `result.map_error`.
+//// `codec.new`, which takes the two conversions of text.
 
 import gleam/result
 import gleam/time/duration
 import json/blueprint/codec as blueprint
+import json/blueprint/value
 import saga
 import saga/codec
 import saga/durable
@@ -15,23 +16,31 @@ pub type Order {
 }
 
 fn order_blueprint() -> blueprint.Codec(Order) {
+  use <- blueprint.record
   use id <- blueprint.field("id", blueprint.string(), get: fn(o: Order) { o.id })
   use quantity <- blueprint.field(
     "quantity",
     blueprint.int(),
     get: fn(o: Order) { o.quantity },
   )
-  blueprint.success(Order(id:, quantity:))
+  blueprint.build(fn(row) { Order(id: id(row), quantity: quantity(row)) })
 }
 
 fn order_codec() -> codec.Codec(Order) {
-  codec.json(
+  codec.new(
     "order-1",
     fn(order) {
-      blueprint.to_json(order_blueprint(), order)
+      blueprint.encode_json(order_blueprint(), order)
       |> result.map_error(blueprint.describe_encode_error)
     },
-    blueprint.decoder(order_blueprint()),
+    fn(text) {
+      blueprint.decode_json_with_limits(
+        order_blueprint(),
+        text,
+        value.unlimited(),
+      )
+      |> result.map_error(blueprint.describe_decode_error)
+    },
   )
 }
 
