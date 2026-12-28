@@ -190,7 +190,7 @@ These need no code change in most applications.
 - **The checkpoint size limit counts every record.** `max_checkpoint_bytes` (default 16 MiB) bounds the records of a checkpoint together. A commit writes only the records that changed, but an execution whose checkpoint grows past the bound still suspends.
 - **Telemetry handlers follow Sinal 0.2.** A Sinal handler attached to Saga's events is detached when the attaching process exits. Attach it from a process that outlives the runs it observes, such as a supervised one.
 
-## After 0.3.1: telemetry reports every attempt once
+## From 0.3.1 to 0.3.2: telemetry reports every attempt once
 
 No code change is needed: no event, field or type changes. The numbers do, so check dashboards and alerts that read Saga's step events.
 

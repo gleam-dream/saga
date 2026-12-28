@@ -15,5 +15,4 @@ sinal = ">= 0.2.0 and < 0.4.0"
 
 [dev-dependencies]
 gleeunit = ">= 1.0.0 and < 2.0.0"
-# TODO(release): a version range again once json_blueprint 5.0.0 is on Hex.
-json_blueprint = { git = "https://github.com/gleam-dream/json_blueprint.git", ref = "eaa917af85549a0c1355d91013c1198386cf2b99" }
+json_blueprint = ">= 5.0.0 and < 6.0.0"
